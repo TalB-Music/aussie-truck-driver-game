@@ -331,7 +331,7 @@ const DEFAULT_STATIONS = [
 ];
 const RIG_STATION = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4 };
 const Radio = {
-  stations: DEFAULT_STATIONS.slice(), idx: 0, fails: 0, audio: new Audio(), on: true, loaded: false, msg: '', msgT: 0,
+  stations: DEFAULT_STATIONS.slice(), idx: 0, fails: 0, level: 0.5, audio: new Audio(), on: true, loaded: false, msg: '', msgT: 0,
   async load() {
     if (this.loaded) return; this.loaded = true;
     const hosts = ['de1.api.radio-browser.info', 'de2.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info', 'all.api.radio-browser.info'];
@@ -385,10 +385,12 @@ const Sfx = {
     if (this.ctx) return;
     try {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 650; this.lp = lp;
       this.osc = this.ctx.createOscillator(); this.osc.type = 'sawtooth';
       this.gain = this.ctx.createGain(); this.gain.gain.value = 0;
       this.osc.connect(lp); lp.connect(this.gain); this.gain.connect(this.ctx.destination); this.osc.start();
+      // diesel rumble: a square-wave sub an octave down, mixed in under the main note
+      this.sub = this.ctx.createOscillator(); this.sub.type = 'square'; this.sub.connect(lp); this.sub.start();
       this.beep = this.ctx.createOscillator(); this.beep.frequency.value = 1150; this.beep.type = 'square';
       this.beepGain = this.ctx.createGain(); this.beepGain.gain.value = 0;
       this.beep.connect(this.beepGain); this.beepGain.connect(this.ctx.destination); this.beep.start();
@@ -397,9 +399,10 @@ const Sfx = {
   update(rpm, load, reversing, t, active) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    this.osc.frequency.setTargetAtTime(rpm / 60 * 3, now, 0.05);
-    this.gain.gain.setTargetAtTime(active ? 0.035 + load * 0.04 : 0.012, now, 0.1);
-    this.beepGain.gain.setTargetAtTime(reversing && (t % 1) < 0.45 ? 0.03 : 0, now, 0.01);
+    this.osc.frequency.setTargetAtTime(rpm / 60 * 3, now, 0.05); this.sub.frequency.setTargetAtTime(rpm / 60 * 1.5, now, 0.05);
+    this.lp.frequency.setTargetAtTime(500 + load * 900, now, 0.1);
+    this.gain.gain.setTargetAtTime(active ? 0.16 + load * 0.14 : 0.04, now, 0.1);
+    this.beepGain.gain.setTargetAtTime(reversing && (t % 1) < 0.45 ? 0.09 : 0, now, 0.01);
   },
 };
 
@@ -463,6 +466,7 @@ addEventListener('keydown', e => {
   if (k === 'r') Radio.tune(Radio.idx + 1);
   if (k === 'q') Radio.tune(Radio.idx - 1);
   if (k === 'm') Radio.toggle();
+  if (k === '-' || k === '=' || k === '+') { Radio.level = clamp(Radio.level + (k === '-' ? -0.1 : 0.1), 0, 1); Radio.flash(`Radio volume ${Math.round(Radio.level * 10)}/10`); }
   if (k === 'e') toggleForklift();
   if (k === ' ') { if (G.mode === 'fork') forkAction(); else { G.parkBrake = !G.parkBrake; } }
 });
@@ -1125,7 +1129,7 @@ function frame(now) {
     updateStage(dt);
     G.t += dt; G.msgT -= dt; G.shake = Math.max(0, G.shake - dt * 2);
     Radio.msgT -= dt;
-    Radio.setVolume(G.mode === 'truck' ? 0.8 : 0.2);
+    Radio.setVolume((G.mode === 'truck' ? 1 : 0.3) * Radio.level); // radio sits under the engine
     Sfx.update(G.rpm, G.throttle, G.mode === 'truck' && G.gear === 'R' && Math.abs(G.v) > 0.05 || (G.mode === 'fork' && G.fork.v < -0.1), G.t, G.mode === 'truck');
   } else if (Sfx.ctx) Sfx.update(0, 0, false, 0, false);
   render();
