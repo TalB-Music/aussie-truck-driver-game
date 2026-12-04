@@ -195,7 +195,7 @@ function careerMap() {
   b.push({ x0: 962, y0: 0, x1: 1000, y1: 322, h: 0, c: '#2d5c7c', water: true });
   for (let k = 0; k < 6; k++) {
     b.push({ x0: 880 + (k % 3) * 25, y0: 30 + Math.floor(k / 3) * 40, x1: 880 + (k % 3) * 25 + 13, y1: 30 + Math.floor(k / 3) * 40 + 28, h: 6 + (k % 3) * 2.6, c: CONTAINER_COLORS[k % 5], container: true });
-    b.push({ x0: 880 + (k % 3) * 25, y0: 236 + Math.floor(k / 3) * 38, x1: 880 + (k % 3) * 25 + 13, y1: 236 + Math.floor(k / 3) * 38 + 26, h: 5.2, c: CONTAINER_COLORS[(k + 2) % 5], container: true });
+    if (k % 3 !== 2) b.push({ x0: 930 + (k % 3) * 16, y0: 236 + Math.floor(k / 3) * 38, x1: 930 + (k % 3) * 16 + 13, y1: 236 + Math.floor(k / 3) * 38 + 26, h: 5.2, c: CONTAINER_COLORS[(k + 2) % 5], container: true });
   }
   return {
     w: 1000, h: 700, bg: '#b3a067', ground, roads, buildings: b, cones: [], pallets: [], decor: [],
@@ -292,10 +292,10 @@ const LEVELS = [
     build(n) {
       const map = careerMap();
       const ext = chainExtent(n, false);
-      const dock = makeBay(866, 200, 0, 4.6, ext.len + 4, 'trailers', 'WHARF');
+      const dock = makeBay(900, 178, -Math.PI / 2, 4.6, ext.len + 4, 'trailers', 'WHARF');
       const fac = makeBay(125, 300, -Math.PI / 2, 4.6, ext.len + 4, 'trailers', 'CRANE');
       addCrane(map, dock); addCrane(map, fac);
-      return { map, start: [700, 345, Math.PI], stages: [{ type: 'craneLoad', bay: dock, where: 'Docklands wharf (north-east)' }, { type: 'deliver', bay: fac, where: 'Factory (north-west)' }],
+      return { map, start: [700, 345, 0], stages: [{ type: 'craneLoad', bay: dock, where: 'Docklands wharf (north-east)' }, { type: 'deliver', bay: fac, where: 'Factory (north-west)' }],
         tips: ['Reverse under the wharf crane to take on containers.', 'Containers are heavy: expect slow acceleration and long stopping distances.'] };
     },
   },
@@ -419,7 +419,7 @@ let rigN = 1, levelIdx = 0;
 let paused = true;
 
 function newGame(li) {
-  levelIdx = li;
+  levelIdx = li; if (typeof AP !== 'undefined') apStop();
   const L = LEVELS[li].build(rigN);
   const units = buildChain(rigN);
   placeChain(units, ...L.start);
@@ -467,6 +467,8 @@ addEventListener('keydown', e => {
   if (k === 'q') Radio.tune(Radio.idx - 1);
   if (k === 'm') Radio.toggle();
   if (k === '-' || k === '=' || k === '+') { Radio.level = clamp(Radio.level + (k === '-' ? -0.1 : 0.1), 0, 1); Radio.flash(`Radio volume ${Math.round(Radio.level * 10)}/10`); }
+  if (AP.on && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) apStop('Autopilot off: you have the wheel');
+  if (k === 'p') apToggle();
   if (k === 'e') toggleForklift();
   if (k === ' ') { if (G.mode === 'fork') forkAction(); else { G.parkBrake = !G.parkBrake; } }
 });
@@ -562,8 +564,15 @@ function updateTruck(dt) {
   const m = totalMass();
   const fwdKey = kd('w', 'arrowup'), backKey = kd('s', 'arrowdown');
   const active = G.mode === 'truck';
-  let throttle = 0, brake = 0;
-  if (active) {
+  let throttle = 0, brake = 0, apCmd = null;
+  if (active && AP.on) {
+    apCmd = apControl(dt); throttle = apCmd.throttle; brake = apCmd.brake;
+    if (apCmd.dir && Math.abs(G.v) < 0.15 && (apCmd.dir < 0) !== (G.gear === 'R')) {
+      if (apCmd.dir > 0 && curStage() && curStage().bay && G.gear === 'R') G.pullUps++;
+      G.gear = apCmd.dir < 0 ? 'R' : 'D'; G.gearNo = 1;
+    }
+    if (throttle) G.parkBrake = false;
+  } else if (active) {
     if (G.gear === 'D') { throttle = fwdKey ? 1 : 0; brake = backKey ? 1 : 0; if (backKey && Math.abs(G.v) < 0.15) { G.gear = 'R'; setMsg('Reverse selected  *beep beep*', 1.2); } }
     else { throttle = backKey ? 1 : 0; brake = fwdKey ? 1 : 0; if (fwdKey && Math.abs(G.v) < 0.15) { G.gear = 'D'; G.gearNo = 1; if (curStage() && curStage().bay) G.pullUps++; setMsg('Drive', 1); } }
     if (throttle) G.parkBrake = false;
@@ -579,7 +588,7 @@ function updateTruck(dt) {
     G.rpm = clamp(650 + 1250 * sp / GEAR_TOP[G.gearNo], 650, 2100);
   } else G.rpm = clamp(650 + 1250 * sp / 2.4, 650, 2100);
   let F = 0;
-  if (throttle && G.shiftT <= 0) F = Math.min(MAX_TRACTION, ENGINE_P / Math.max(sp, 0.5)) * (G.gear === 'R' ? 0.35 : 1);
+  if (throttle && G.shiftT <= 0) F = Math.min(MAX_TRACTION, ENGINE_P / Math.max(sp, 0.5)) * throttle * (G.gear === 'R' ? 0.35 : 1);
   if (G.gear === 'R' && sp > 2.6) F = 0;
   const resist = CRR * m * G0 + 0.5 * 1.2 * CDA * G.v * G.v;
   const brakeF = brake * 0.55 * m * G0;
@@ -595,7 +604,8 @@ function updateTruck(dt) {
   // steering: ~2 s lock to lock, self-centring unless hold is on
   const sIn = active ? (kd('d', 'arrowright') ? 1 : 0) - (kd('a', 'arrowleft') ? 1 : 0) : 0;
   const MAXS = 38 * DEG;
-  if (sIn) G.steer += sIn * 40 * DEG * dt * (G.v > 8 ? 0.5 : 1);
+  if (apCmd) G.steer += clamp(apCmd.steer - G.steer, -40 * DEG * dt, 40 * DEG * dt);  // autopilot turns the wheel at a human rate
+  else if (sIn) G.steer += sIn * 40 * DEG * dt * (G.v > 8 ? 0.5 : 1);
   else if (!G.holdSteer && Math.abs(G.v) > 0.05) G.steer -= Math.sign(G.steer) * Math.min(Math.abs(G.steer), (0.4 + Math.abs(G.v) * 0.06) * dt);
   const speedLimit = MAXS * clamp(1.25 - Math.abs(G.v) / 25, 0.25, 1);
   G.steer = clamp(G.steer, -speedLimit, speedLimit);
@@ -614,10 +624,11 @@ function updateTruck(dt) {
   // jackknife check
   for (let i = 1; i < G.units.length; i++) {
     const art = Math.abs(wrap(G.units[i - 1].h - G.units[i].h));
+    const was = Math.abs(wrap(save[i - 1].h - save[i].h));
     const lim = G.units[i].kind === 'dolly' || G.units[i - 1].kind === 'dolly' ? 75 * DEG : 88 * DEG;
-    if (art > lim) {
+    if (art > lim && art > was) {
+      if (G.v > 0) { G.steer *= 0.5; break; } // forward: cab touches the trailer, so the wheel can't turn tighter; driving on straightens it
       G.units.forEach((u, k) => Object.assign(u, save[k]));
-      if (G.v > 0) { G.steer *= 0.9; break; } // forward: cab touches the trailer, wheel eases off
       G.v = 0; G.jackknifes++; G.shake = 0.6;
       setMsg('JACKKNIFE! Pull forward (W) to straighten out.', 2.5); break;
     }
@@ -741,6 +752,170 @@ function coachHint() {
   const beyond = (G.steer - hs) * Math.sign(gam);
   return beyond > 0.02 ? 'Wheel is past HOLD: the articulation is shrinking (you are following the trailer).'
     : `Articulation is growing (trailer cab-side: ${side}). To stop it, steer past the HOLD mark (${Math.round(hs / DEG)}°).`;
+}
+
+
+// ---------------------------------------------------------------- autopilot
+// Parks the rig (within AP_RANGE metres of the bay) using the same maths the coach view teaches:
+//  1. SETUP: pull forward along the bay's centre line until the whole rig is straight in front of it.
+//  2. REVERSE: aim the LAST trailer at a point on the line behind it, then work forward through the
+//     chain: each trailer is steered by the articulation angle of the unit in front of it
+//     (to swing a trailer one way, the unit ahead must sit at an angle the other way), and finally the
+//     wheel angle is the HOLD angle for the wanted articulation plus a correction.
+//  3. PULL-UP: if any angle gets too big or the trailer wanders off the line, drive forward and retry.
+const APK = { vr: 1.4, qy: 1, qh: 4, qg: 1, r: 8 };
+// Linear-quadratic regulator for reversing, built from the game's own trailer model:
+// linearise one 0.25 m reverse step around "dead straight on the line" by finite differences,
+// then solve the discrete Riccati equation. Works for any chain: semi, B-double/triple, dollies.
+const apGainCache = {};
+function apGains() {
+  const key = rigN + JSON.stringify(APK); if (apGainCache[key]) return apGainCache[key];
+  const U0 = buildChain(rigN), N = U0.length - 1, nx = N + 2, ds = -0.25;
+  const build = xs => {
+    const U = buildChain(rigN), l = U[N]; l.x = 0; l.y = xs[0]; l.h = xs[1];
+    for (let i = N; i >= 1; i--) {
+      const u = U[i], f = U[i - 1]; const hx = u.x + Math.cos(u.h) * u.D, hy = u.y + Math.sin(u.h) * u.D;
+      f.h = u.h + xs[1 + i]; f.x = hx - Math.cos(f.h) * f.hitch; f.y = hy - Math.sin(f.h) * f.hitch;
+    }
+    return U;
+  };
+  const step = (xs, d) => {
+    const U = build(xs), t = U[0];
+    for (let k = 0; k < 5; k++) { t.h += ds / 5 / t.L * Math.tan(d); t.x += Math.cos(t.h) * ds / 5; t.y += Math.sin(t.h) * ds / 5; followChain(U); }
+    return [U[N].y, U[N].h, ...U.slice(1).map((u, i) => wrap(U[i].h - u.h))];
+  };
+  const z = new Array(nx).fill(0), base = step(z, 0), eps = 1e-4;
+  const A = [...Array(nx)].map(() => new Array(nx).fill(0)), Bv = new Array(nx);
+  for (let j = 0; j < nx; j++) { const x = z.slice(); x[j] = eps; const r = step(x, 0); for (let i = 0; i < nx; i++) A[i][j] = (r[i] - base[i]) / eps; }
+  { const r = step(z, eps); for (let i = 0; i < nx; i++) Bv[i] = (r[i] - base[i]) / eps; }
+  const Q = [APK.qy, APK.qh, ...new Array(N).fill(APK.qg)];
+  let P = [...Array(nx)].map((_, i) => [...Array(nx)].map((_, j) => i === j ? Q[i] : 0));
+  let K = new Array(nx).fill(0);
+  const mv = (M, v) => M.map(row => row.reduce((a, m, j) => a + m * v[j], 0));
+  // value iteration in Joseph form (numerically stable: the plain form drifts to a non-stabilising answer)
+  for (let it = 0; it < 8000; it++) {
+    const PB = mv(P, Bv); const sd = APK.r + Bv.reduce((a, b, i) => a + b * PB[i], 0);
+    K = A[0].map((_, j) => PB.reduce((a, pb, i) => a + pb * A[i][j], 0) / sd);
+    const Acl = A.map((row, i) => row.map((v, j) => v - Bv[i] * K[j]));
+    const PAcl = P.map(row => Acl[0].map((_, j) => row.reduce((a, p, k) => a + p * Acl[k][j], 0)));
+    P = Acl[0].map((_, i) => Acl[0].map((_, j) => (i === j ? Q[i] : 0) + APK.r * K[i] * K[j] + Acl.reduce((a, row, k) => a + row[i] * PAcl[k][j], 0)));
+  }
+  apGains.dbg = { A, Bv }; return (apGainCache[key] = K);
+}
+const AP_RANGE = 120;
+const AP = { on: false, setupFrom: null, phase: '', note: '', route: null, rs: { i: 0 }, stage: -1, crewT: 0, stuckT: 0 };
+function apToggle() {
+  if (!G || G.done) return;
+  if (AP.on) { apStop('Autopilot off'); return; }
+  const st = curStage();
+  if (!st || !st.bay) { setMsg('Autopilot only parks. Load up first, then drive to the bay.', 3); return; }
+  if (G.mode === 'fork') { setMsg('Hop back in the cab first (E)', 2); return; }
+  const t = G.units[0], b = st.bay, d = Math.round(dist(t.x, t.y, b.mx + b.dx * b.len / 2, b.my + b.dy * b.len / 2));
+  if (d > AP_RANGE) { setMsg(`Autopilot parks within ${AP_RANGE} m of the bay. You are ${d} m away: follow the arrow.`, 3.5); return; }
+  AP.on = true; AP.retries = 0; AP.phase = ''; AP.route = null; AP.stage = -1; AP.note = 'Thinking...';
+  G.coach = true; G.holdSteer = false;
+  setMsg('AUTOPILOT ON: watch the steering bar, the angles and the coach lines', 3.5);
+}
+function apStop(m) { AP.on = false; AP.route = null; if (m) setMsg(m, 2); }
+function ppSteer(tx, ty) {  // pure pursuit for driving forward
+  const t = G.units[0]; const dx = tx - t.x, dy = ty - t.y;
+  const alpha = wrap(Math.atan2(dy, dx) - t.h);
+  if (Math.abs(alpha) > Math.PI / 2) return Math.sign(alpha) * 38 * DEG;
+  return Math.atan(2 * t.L * Math.sin(alpha) / Math.max(4, Math.hypot(dx, dy)));
+}
+function speedCmd(out, vt) {
+  const sp = Math.abs(G.v);
+  out.throttle = vt <= 0 ? 0 : clamp((vt - sp) * 0.9, 0, 1);
+  out.brake = vt <= 0 ? 1 : clamp((sp - vt) * 0.5, 0, 1);
+}
+const deg = r => Math.round(r / DEG);
+// reversing state relative to a straight line through (px,py) whose 'out' direction is outH
+function lqrState(px, py, outH) {
+  const U = G.units, last = U[U.length - 1];
+  const ym = -(last.x - px) * Math.sin(outH) + (last.y - py) * Math.cos(outH);
+  return [clamp(ym, -2.5, 2.5), clamp(wrap(last.h - outH), -0.6, 0.6), ...U.slice(1).map((u, i) => wrap(U[i].h - u.h))];
+}
+function lqrSteer(xs) { return clamp(-apGains().reduce((acc, k, i) => acc + k * xs[i], 0), -38 * DEG, 38 * DEG); }
+function apControl(dt) {
+  const out = { throttle: 0, brake: 1, steer: G.steer, dir: 0 };
+  const st = curStage();
+  if (!st || !st.bay) { apStop(); return out; }
+  if (G.crane) { AP.note = 'Crane is working. Sit tight.'; return out; }
+  if (AP.stage < 0) AP.stage = G.stage;
+  if (AP.stage !== G.stage) { apStop('Parked! Autopilot off: drive to the next stop'); return out; }
+  const b = st.bay, U = G.units, t = U[0], last = U[U.length - 1];
+  const fwdPark = b.rule === 'all';
+  const arts = U.slice(1).map((u, i) => wrap(U[i].h - u.h));
+  const [ul, vl] = bayLocal(b, last.x, last.y);
+  const outH = b.a + Math.PI;                       // heading that points OUT of the bay
+  const want = dir => { out.dir = dir; if ((dir < 0) !== (G.gear === 'R') && Math.abs(G.v) > 0.1) { out.throttle = 0; out.brake = 1; return false; } return true; };
+
+  if (!AP.phase) {
+    if (fwdPark) AP.phase = 'fpark';
+    else {
+      const ok = ul < 1 && Math.abs(vl) < 1.2 && Math.abs(wrap(last.h - outH)) < 12 * DEG && arts.every(a => Math.abs(a) < 12 * DEG);
+      AP.phase = ok ? 'reverse' : 'setup';
+    }
+  }
+  // stuck against something while driving forward: back off a few metres, then carry on
+  if (AP.phase === 'setup' || AP.phase === 'fpark') {
+    AP.fstuck = G.throttle > 0 && Math.abs(G.v) < 0.05 ? (AP.fstuck || 0) + dt : 0;
+    if (AP.fstuck > 2.5) { AP.fstuck = 0; AP.resume = AP.phase; AP.phase = 'unstick'; AP.retries = (AP.retries || 0) + 1; AP.unstickFrom = [t.x, t.y]; AP.unstickLine = [last.x, last.y, last.h]; setMsg('Autopilot: blocked, backing off a bit', 2); }
+  }
+  if (AP.phase === 'unstick') {
+    if (!want(-1)) return out;
+    out.steer = lqrSteer(lqrState(...AP.unstickLine)); speedCmd(out, 0.8); AP.note = 'Backing off a few metres (keeping the trailers straight) to get a better line...';
+    if (dist(t.x, t.y, ...AP.unstickFrom) > 10) { AP.phase = AP.resume; }
+    return out;
+  }
+  if (AP.phase === 'fpark') {
+    if (!want(1)) return out;
+    const [ut] = bayLocal(b, t.x, t.y);
+    const goal = b.len - 0.8 - t.front, rem = goal - ut;
+    const tu = Math.max(ut + 10, 6);
+    out.steer = ppSteer(b.mx + b.dx * tu, b.my + b.dy * tu);
+    speedCmd(out, rem <= 0 ? 0 : clamp(Math.sqrt(2 * 0.6 * rem), 0.4, 7));
+    AP.note = rem > 0 ? `Driving into the box on its centre line, braking early: ${rem.toFixed(1)} m to go.` : 'Stopped. Holding still for the check.';
+    return out;
+  }
+  if (AP.phase === 'setup') {
+    if (!want(1)) return out;
+    const [ut] = bayLocal(b, t.x, t.y);
+    const tu = Math.min(ut, 0) - Math.min(50, 14 + 10 * (AP.retries || 0));   // after a blocked attempt, aim further down the line for a gentler join
+    out.steer = ppSteer(b.mx + b.dx * tu, b.my + b.dy * tu);
+    const turning = Math.abs(out.steer) > 12 * DEG;
+    speedCmd(out, turning ? 2.2 : 3.5);
+    if (AP.setupFrom == null) AP.setupFrom = ut;
+    const straight = arts.every(a => Math.abs(a) < 6 * DEG) && Math.abs(vl) < 0.9 && Math.abs(wrap(last.h - outH)) < 6 * DEG;
+    const driven = AP.setupFrom - ut > 12;   // always pull forward a decent way before trying again
+    AP.note = `Set-up: pulling forward along the bay's centre line so every trailer is straight (angles ${arts.map(a => deg(a) + '°').join(', ')}).`;
+    if (driven && ((straight && ul < -2) || (ut < -(chainExtent(rigN, true).len + 160) && Math.abs(vl) < 2.5))) { AP.phase = 'reverse'; AP.stuckT = 0; AP.setupFrom = null; }
+    return out;
+  }
+  // REVERSE
+  if (!want(-1)) return out;
+  const goal = b.len - 0.7 + last.rear;
+  const rem = goal - ul;
+  if (rem <= 0.05) {
+    speedCmd(out, 0); AP.note = 'In the bay. Holding still while the check passes...';
+    AP.waitT = (AP.waitT || 0) + dt;
+    if (AP.waitT > 2.5 && !bayCheck(b, U).ok) { AP.waitT = 0; AP.phase = 'setup'; AP.setupFrom = null; setMsg('Autopilot: not quite square. Pull-up and try again', 2.5); }
+    return out;
+  }
+  AP.waitT = 0;
+  // LQR state feedback (see apGains): lateral offset of the last axle, heading of the last trailer,
+  // and every articulation angle, all measured from the bay's centre line.
+  const xs = lqrState(b.mx, b.my, outH);
+  out.steer = lqrSteer(xs);
+  const ga = arts[0];
+  speedCmd(out, clamp(rem * 0.3, 0.35, ul < -8 ? APK.vr : 1.0));
+  const hold = holdSteer(ga);
+  AP.note = `Reversing: trailer ${Math.abs(vl).toFixed(1)} m off the line, angled ${deg(xs[1])}°. Articulation ${deg(ga)}° (HOLD ${deg(hold)}°), wheel to ${deg(out.steer)}°. ${rem.toFixed(1)} m to go.`;
+  // pull-up if it is getting away from us, or we are stuck against something
+  AP.stuckT = Math.abs(G.v) < 0.05 && out.throttle > 0 ? AP.stuckT + dt : 0;
+  const tooMuch = arts.some((a, i) => Math.abs(a) > ((U[i + 1].kind === 'dolly' || U[i].kind === 'dolly') ? 40 : 55) * DEG);
+  if (tooMuch || Math.abs(vl) > 3.5 || AP.stuckT > 2.5) { AP.phase = 'setup'; AP.setupFrom = null; setMsg('Autopilot: pull-up! Driving forward to straighten and try again', 2.5); }
+  return out;
 }
 
 // ---------------------------------------------------------------- rendering
@@ -980,6 +1155,9 @@ function render() {
   ctx.setTransform(scale * DPR, 0, 0, scale * DPR, (W / 2 - (G.cam.x + sh) * scale) * DPR, (H / 2 - (G.cam.y + sh) * scale) * DPR);
   drawWorld(G.cam, scale);
   drawCoach();
+  { const st = curStage(); if (st && st.bay && !AP.on) { const b = st.bay; ctx.strokeStyle = 'rgba(125,255,196,0.35)'; ctx.lineWidth = 0.4; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.arc(b.mx + b.dx * b.len / 2, b.my + b.dy * b.len / 2, AP_RANGE, 0, TAU); ctx.stroke(); ctx.setLineDash([]); } }
+
   G.units.forEach((u, i) => drawUnit(u, i));
   if (G.mode === 'fork') {
     const [cx, cy] = cabSpot(); const pulse = 0.5 + 0.5 * Math.sin(G.t * 6);
@@ -1085,6 +1263,21 @@ function drawHUD(scale) {
       ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-10, -14); ctx.lineTo(-4, 0); ctx.lineTo(-10, 14); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     }
   }
+  if (!AP.on && st && st.bay && G.mode === 'truck') {
+    const b = st.bay, t = G.units[0];
+    if (dist(t.x, t.y, b.mx + b.dx * b.len / 2, b.my + b.dy * b.len / 2) <= AP_RANGE) {
+      ctx.font = 'bold 15px "Trebuchet MS", sans-serif'; box(W / 2 - 160, 74, 320, 28, 'rgba(0,60,40,0.8)');
+      ctx.textAlign = 'center'; text('Stuck? Press P: autopilot will park it', W / 2, 80, '#7dffc4'); ctx.textAlign = 'left';
+      ctx.font = '14px "Trebuchet MS", sans-serif';
+    }
+  }
+  if (AP.on) {
+    ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
+    box(W / 2 - 320, 74, 640, 50, 'rgba(0,60,40,0.8)');
+    text('AUTOPILOT', W / 2 - 310, 80, '#7dffc4'); ctx.font = '14px "Trebuchet MS", sans-serif';
+    text('P or any drive key to take over', W / 2 + 90, 80, '#9cc');
+    text(AP.note.slice(0, 95), W / 2 - 310, 102, '#e8fff4');
+  }
   drawMinimap(tgt);
 }
 function drawMinimap(tgt) {
@@ -1141,6 +1334,7 @@ requestAnimationFrame(frame);
 const $ = id => document.getElementById(id);
 let helpOpen = false;
 function toggleHelp() { helpOpen = !helpOpen; $('help').classList.toggle('hidden', !helpOpen); if (G && !G.done && $('menu').classList.contains('hidden')) paused = helpOpen; }
+$('apBtn').addEventListener('click', e => { e.currentTarget.blur(); apToggle(); });
 $('helpBtn').addEventListener('click', e => { e.currentTarget.blur(); toggleHelp(); });
 $('helpClose').addEventListener('click', toggleHelp);
 function showMenu() { paused = true; $('menu').classList.remove('hidden'); $('result').classList.add('hidden'); Radio.audio.pause(); }
@@ -1233,4 +1427,6 @@ $('schoolNext').addEventListener('click', () => { schoolPage = Math.min(SCHOOL.l
 $('schoolClose').addEventListener('click', () => $('school').classList.add('hidden'));
 
 // expose for automated testing
-window.__oh = { get G() { return G; }, startLevel, setRig(n) { rigN = n; }, LEVELS, bayCheck, holdSteer };
+window.__oh = { AP, APK, apGains, setRigN(n){rigN=n;}, apToggle, sim(sec) { // fast-forward the simulation (testing)
+    for (let k = 0; k < sec * 60 && G && !G.done; k++) { const dt = 1 / 60; for (let i = 0; i < 4; i++) { updateTruck(dt / 4); if (G.mode === 'fork') updateForklift(dt / 4); } updateStage(dt); G.t += dt; G.msgT -= dt; }
+  }, get G() { return G; }, startLevel, setRig(n) { rigN = n; }, LEVELS, bayCheck, holdSteer };

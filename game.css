@@ -27,3 +27,4 @@ table.keys td:nth-child(odd) { color: #ffcf7a; white-space: nowrap; }
 #schoolPages svg { background: #1b150d; border-radius: 4px; display: block; margin: 8px auto; max-width: 100%; }
 #helpBtn { position: fixed; right: 12px; bottom: 190px; z-index: 5; font-weight: bold; background: rgba(0,0,0,0.65); }
 #help { z-index: 20; }
+#apBtn { position: fixed; right: 12px; bottom: 236px; z-index: 5; font-weight: bold; background: #14603f; border-color: #7dffc4; color: #eafff4; }
