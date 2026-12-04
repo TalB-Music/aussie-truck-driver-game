@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outback Haul: Road Train Driver</title>
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>OUTBACK HAUL</h1>
+    <p class="sub">Road train driver. Forklift jockey. Reversing legend.</p>
+
+    <h2>1. Pick your rig</h2>
+    <div class="row" id="rigs">
+      <button data-rig="1" class="rig sel">Semi-trailer<br><small>1 trailer, 19 m</small></button>
+      <button data-rig="2" class="rig">B-double<br><small>2 trailers, fifth wheel coupling, 26 m</small></button>
+      <button data-rig="3" class="rig">B-triple<br><small>3 trailers, fifth wheel coupling, 34 m</small></button>
+      <button data-rig="4" class="rig">A-double road train<br><small>2 trailers + converter dolly, 35 m</small></button>
+      <button data-rig="5" class="rig">Truck and dog<br><small>rigid tipper + drawbar dog trailer, 19 m</small></button>
+    </div>
+
+    <h2>2. Pick a job</h2>
+    <div class="levels" id="levels"></div>
+
+    <div class="row">
+      <button id="schoolBtn">Reversing School: how drivers work out the angles</button>
+    </div>
+
+    <h2>Radio</h2>
+    <p class="small">11 Aussie country stations are built in (Truck Driving Country, iHeartCountry, KIX, Tamworth 88.9 and more), with extra ones pulled from radio-browser.info. Dead streams are skipped automatically.
+      Prefer your own? Paste a stream URL (https) and it joins the dial.</p>
+    <div class="row"><input id="customUrl" type="url" placeholder="https://your-stream-url"><button id="addUrl">Add station</button></div>
+
+    <h2>Controls</h2>
+    <table class="keys">
+      <tr><td>W / ↑</td><td>Throttle (in R: brake)</td><td>A D / ← →</td><td>Steer</td></tr>
+      <tr><td>S / ↓</td><td>Brake, hold when stopped for Reverse</td><td>Space</td><td>Park brake / forks up-down</td></tr>
+      <tr><td>E</td><td>Hop on / off the yard forklift</td><td>G</td><td>Coach view (predicted paths)</td></tr>
+      <tr><td>H</td><td>Steering hold (wheel stays put)</td><td>R / Q</td><td>Next / previous radio station</td></tr>
+      <tr><td>M</td><td>Radio on / off</td><td>Mouse wheel</td><td>Zoom</td></tr>
+      <tr><td>?</td><td>Show / hide this key list</td></tr>
+      <tr><td>Esc</td><td>Menu</td><td>Backspace</td><td>Restart job</td></tr>
+    </table>
+  </div>
+</div>
+
+<div id="school" class="overlay hidden">
+  <div class="panel wide">
+    <h1>Reversing School</h1>
+    <div id="schoolPages"></div>
+    <div class="row">
+      <button id="schoolPrev">◀ Back</button>
+      <span id="schoolNum"></span>
+      <button id="schoolNext">Next ▶</button>
+      <button id="schoolClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="panel">
+    <h1 id="resTitle">Job done</h1>
+    <div id="resBody"></div>
+    <div class="row">
+      <button id="resNext">Next job</button>
+      <button id="resRetry">Retry</button>
+      <button id="resMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<button id="helpBtn" title="Key commands (?)">? Keys</button>
+<div id="help" class="overlay hidden">
+  <div class="panel">
+    <h1>Key commands</h1>
+    <table class="keys">
+      <tr><td>W / ↑</td><td>Throttle (in R: brake)</td><td>A D / ← →</td><td>Steer</td></tr>
+      <tr><td>S / ↓</td><td>Brake, hold when stopped for Reverse</td><td>Space</td><td>Park brake / forks up-down</td></tr>
+      <tr><td>E</td><td>Hop on / off the yard forklift</td><td>G</td><td>Coach view (predicted paths)</td></tr>
+      <tr><td>H</td><td>Steering hold (wheel stays put)</td><td>R / Q</td><td>Next / previous radio station</td></tr>
+      <tr><td>M</td><td>Radio on / off</td><td>Mouse wheel</td><td>Zoom</td></tr>
+      <tr><td>?</td><td>Show / hide this key list</td></tr>
+      <tr><td>Esc</td><td>Menu</td><td>Backspace</td><td>Restart job</td></tr>
+    </table>
+    <div class="row"><button id="helpClose">Back to driving (?)</button></div>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font-family: "Trebuchet MS", Verdana, sans-serif; color: #f2e8d0; }
+canvas { display: block; width: 100vw; height: 100vh; }
+.overlay { position: fixed; inset: 0; background: rgba(10, 8, 4, 0.82); display: flex; align-items: center; justify-content: center; z-index: 10; overflow: auto; padding: 20px; }
+.hidden { display: none; }
+.panel { background: #2a2116; border: 3px solid #e2a03b; border-radius: 6px; padding: 20px 26px; max-width: 860px; width: 100%; box-shadow: 0 10px 40px #000; }
+.panel.wide { max-width: 980px; }
+h1 { margin: 0 0 4px; color: #ffb43c; letter-spacing: 3px; font-size: 34px; text-shadow: 3px 3px 0 #000; }
+h2 { color: #ffcf7a; font-size: 17px; margin: 18px 0 8px; }
+h3 { color: #ffcf7a; margin: 10px 0 6px; }
+.sub { margin: 0; color: #d8c49a; }
+.small { font-size: 13px; color: #cdb98d; margin: 4px 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+button { background: #4a3a22; color: #f8e7c4; border: 2px solid #8a6a36; padding: 8px 12px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 14px; }
+button:hover { background: #63502e; }
+button.sel { background: #b86f12; border-color: #ffcf7a; color: #fff; }
+.levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.levels button { text-align: left; }
+.levels small { color: #e6d3a8; }
+input { flex: 1; min-width: 200px; padding: 8px; background: #17120b; color: #f2e8d0; border: 2px solid #8a6a36; border-radius: 4px; font: inherit; }
+table.keys { border-collapse: collapse; font-size: 13px; width: 100%; }
+table.keys td { padding: 3px 6px; border-bottom: 1px solid #4a3a22; }
+table.keys td:nth-child(odd) { color: #ffcf7a; white-space: nowrap; }
+#schoolPages p, #schoolPages li { line-height: 1.5; }
+#schoolPages code { background: #17120b; padding: 2px 6px; border-radius: 3px; color: #ffd98e; }
+#schoolPages .formula { background: #17120b; border-left: 4px solid #e2a03b; padding: 8px 12px; font-family: monospace; font-size: 15px; margin: 8px 0; white-space: pre-wrap; }
+#schoolPages svg { background: #1b150d; border-radius: 4px; display: block; margin: 8px auto; max-width: 100%; }
+#helpBtn { position: fixed; right: 12px; bottom: 190px; z-index: 5; font-weight: bold; background: rgba(0,0,0,0.65); }
+#help { z-index: 20; }
