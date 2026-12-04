@@ -467,7 +467,7 @@ addEventListener('keydown', e => {
   if (k === 'q') Radio.tune(Radio.idx - 1);
   if (k === 'm') Radio.toggle();
   if (k === '-' || k === '=' || k === '+') { Radio.level = clamp(Radio.level + (k === '-' ? -0.1 : 0.1), 0, 1); Radio.flash(`Radio volume ${Math.round(Radio.level * 10)}/10`); }
-  if (AP.on && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) apStop('Autopilot off: you have the wheel');
+  if (AP.on && ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) apStop('Solution stopped: back to where you were');
   if (k === 'p') apToggle();
   if (k === 'e') toggleForklift();
   if (k === ' ') { if (G.mode === 'fork') forkAction(); else { G.parkBrake = !G.parkBrake; } }
@@ -665,6 +665,7 @@ function updateStage(dt) {
     if (chk.ok && Math.abs(G.v) < 0.05 && G.mode === 'truck') {
       G.stillT += dt;
       if (G.stillT > 1.2) {
+        if (AP.on) { apDemoDone(); return; }   // solution demo: show the result, then hand the rig back where it was
         if (st.type === 'park') { finish(); return; }
         startCrane(st);
       }
@@ -755,7 +756,9 @@ function coachHint() {
 }
 
 
-// ---------------------------------------------------------------- autopilot
+// ---------------------------------------------------------------- show solution (autopilot demo)
+// A demonstration only: it never completes the job. When it finishes (or you stop it) the rig, the
+// clock and your stats are put back exactly as they were, and it is your turn.
 // Parks the rig (within AP_RANGE metres of the bay) using the same maths the coach view teaches:
 //  1. SETUP: pull forward along the bay's centre line until the whole rig is straight in front of it.
 //  2. REVERSE: aim the LAST trailer at a point on the line behind it, then work forward through the
@@ -806,17 +809,26 @@ const AP_RANGE = 120;
 const AP = { on: false, setupFrom: null, phase: '', note: '', route: null, rs: { i: 0 }, stage: -1, crewT: 0, stuckT: 0 };
 function apToggle() {
   if (!G || G.done) return;
-  if (AP.on) { apStop('Autopilot off'); return; }
+  if (AP.on) { apStop('Solution stopped: back to where you were'); return; }
   const st = curStage();
-  if (!st || !st.bay) { setMsg('Autopilot only parks. Load up first, then drive to the bay.', 3); return; }
+  if (!st || !st.bay) { setMsg('The solution demo shows how to park. Load up first, then drive to the bay.', 3); return; }
   if (G.mode === 'fork') { setMsg('Hop back in the cab first (E)', 2); return; }
   const t = G.units[0], b = st.bay, d = Math.round(dist(t.x, t.y, b.mx + b.dx * b.len / 2, b.my + b.dy * b.len / 2));
-  if (d > AP_RANGE) { setMsg(`Autopilot parks within ${AP_RANGE} m of the bay. You are ${d} m away: follow the arrow.`, 3.5); return; }
+  if (d > AP_RANGE) { setMsg(`Get within ${AP_RANGE} m of the bay to see the parking solution (you are ${d} m away).`, 3.5); return; }
+  AP.snap = { units: G.units.map(u => ({ x: u.x, y: u.y, h: u.h })), keep: ['v', 'steer', 'gear', 'gearNo', 'parkBrake', 'pullUps', 'bumps', 'jackknifes', 't', 'coach', 'holdSteer'].map(k => [k, G[k]]) };
   AP.on = true; AP.retries = 0; AP.phase = ''; AP.route = null; AP.stage = -1; AP.note = 'Thinking...';
   G.coach = true; G.holdSteer = false;
-  setMsg('AUTOPILOT ON: watch the steering bar, the angles and the coach lines', 3.5);
+  setMsg('SOLUTION: watch the steering bar, the angles and the coach lines. Nothing here counts.', 3.5);
 }
-function apStop(m) { AP.on = false; AP.route = null; if (m) setMsg(m, 2); }
+function apStop(m) {
+  const was = AP.on; AP.on = false; AP.route = null;
+  if (was && AP.snap) {   // rewind: the demo leaves no trace
+    G.units.forEach((u, i) => Object.assign(u, AP.snap.units[i])); AP.snap.keep.forEach(([k, v]) => { G[k] = v; });
+    G.stillT = 0; G.bayChk = null; AP.snap = null;
+  }
+  if (m) setMsg(m, 3);
+}
+function apDemoDone() { apStop("That's the solution. Rig is back where you left it: your turn!"); }
 function ppSteer(tx, ty) {  // pure pursuit for driving forward
   const t = G.units[0]; const dx = tx - t.x, dy = ty - t.y;
   const alpha = wrap(Math.atan2(dy, dx) - t.h);
@@ -842,7 +854,7 @@ function apControl(dt) {
   if (!st || !st.bay) { apStop(); return out; }
   if (G.crane) { AP.note = 'Crane is working. Sit tight.'; return out; }
   if (AP.stage < 0) AP.stage = G.stage;
-  if (AP.stage !== G.stage) { apStop('Parked! Autopilot off: drive to the next stop'); return out; }
+  if (AP.stage !== G.stage) { apStop(); return out; }
   const b = st.bay, U = G.units, t = U[0], last = U[U.length - 1];
   const fwdPark = b.rule === 'all';
   const arts = U.slice(1).map((u, i) => wrap(U[i].h - u.h));
@@ -1155,9 +1167,6 @@ function render() {
   ctx.setTransform(scale * DPR, 0, 0, scale * DPR, (W / 2 - (G.cam.x + sh) * scale) * DPR, (H / 2 - (G.cam.y + sh) * scale) * DPR);
   drawWorld(G.cam, scale);
   drawCoach();
-  { const st = curStage(); if (st && st.bay && !AP.on) { const b = st.bay; ctx.strokeStyle = 'rgba(125,255,196,0.35)'; ctx.lineWidth = 0.4; ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.arc(b.mx + b.dx * b.len / 2, b.my + b.dy * b.len / 2, AP_RANGE, 0, TAU); ctx.stroke(); ctx.setLineDash([]); } }
-
   G.units.forEach((u, i) => drawUnit(u, i));
   if (G.mode === 'fork') {
     const [cx, cy] = cabSpot(); const pulse = 0.5 + 0.5 * Math.sin(G.t * 6);
@@ -1263,19 +1272,11 @@ function drawHUD(scale) {
       ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-10, -14); ctx.lineTo(-4, 0); ctx.lineTo(-10, 14); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     }
   }
-  if (!AP.on && st && st.bay && G.mode === 'truck') {
-    const b = st.bay, t = G.units[0];
-    if (dist(t.x, t.y, b.mx + b.dx * b.len / 2, b.my + b.dy * b.len / 2) <= AP_RANGE) {
-      ctx.font = 'bold 15px "Trebuchet MS", sans-serif'; box(W / 2 - 160, 74, 320, 28, 'rgba(0,60,40,0.8)');
-      ctx.textAlign = 'center'; text('Stuck? Press P: autopilot will park it', W / 2, 80, '#7dffc4'); ctx.textAlign = 'left';
-      ctx.font = '14px "Trebuchet MS", sans-serif';
-    }
-  }
   if (AP.on) {
     ctx.font = 'bold 15px "Trebuchet MS", sans-serif';
     box(W / 2 - 320, 74, 640, 50, 'rgba(0,60,40,0.8)');
-    text('AUTOPILOT', W / 2 - 310, 80, '#7dffc4'); ctx.font = '14px "Trebuchet MS", sans-serif';
-    text('P or any drive key to take over', W / 2 + 90, 80, '#9cc');
+    text('SOLUTION DEMO (does not count)', W / 2 - 310, 80, '#7dffc4'); ctx.font = '14px "Trebuchet MS", sans-serif';
+    text('P or any drive key: stop and rewind', W / 2 + 60, 80, '#9cc');
     text(AP.note.slice(0, 95), W / 2 - 310, 102, '#e8fff4');
   }
   drawMinimap(tgt);
